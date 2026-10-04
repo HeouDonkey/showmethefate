@@ -1,0 +1,23 @@
+# 运行期目录／本地产物（不进版本库，也不进技能快照）
+.venv/
+node_modules/
+.tmp/
+out/
+__pycache__/
+*.pyc
+package-lock.json
+oracle_err.txt
+
+# legacy/ 只留说明，不留死代码
+legacy/*
+!legacy/README.md
+
+# ★ 外部真值回归基线：含**真实生辰**，属私有数据，绝不入库。
+#   第三方排盘软件的导出，放本地自用；索引见 mingpan/verify.load_baseline_index
+references/baselines/
+
+# 编辑器 / 系统
+.DS_Store
+.idea/
+.vscode/
+*.swp

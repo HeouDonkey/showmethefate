@@ -1,0 +1,8 @@
+# Python 依赖（本工具直接依赖）
+#   安装： .venv/bin/pip install -r requirements.txt
+#   注意： 本机 /tmp 仅 10M，先 export TMPDIR=$PWD/.tmp，否则会 No space left on device
+lunar-python==1.4.8     # 八字／历法引擎（6tail, MIT）
+iztro-py==0.5.0         # 紫微斗数引擎（iztro 的 Python 移植, MIT）
+
+# 以下为上述两库的传递依赖，列出以便锁定版本（pip 会自动装）
+# annotated-types, ephem, LunarCalendar, pydantic, python-dateutil, pytz, typing_extensions
