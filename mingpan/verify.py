@@ -126,12 +126,23 @@ def check_bazi_reference(chart, ref_file) -> dict:
 # ══════════════════════════════════════════════════════════════════
 # B. 双引擎一致性
 # ══════════════════════════════════════════════════════════════════
+def _epoch_warn(c: dict) -> str:
+    """把两引擎的四柱口径差异讲成人话（含年界/月界两种成因）。"""
+    who = {"年": "八字按立春 / 紫微按正月初一",
+           "月": "八字按节气月 / 紫微按农历月",
+           "日": "日界口径", "时": "时辰口径"}
+    parts = [f"{d['pos']}柱 {d['bazi']}≠{d['ziwei']}（{who.get(d['pos'], '口径不同')}）"
+             for d in c["diffs"]]
+    tail = ("　—— 两系统年界不同，各用各的，非排盘错误"
+            if c.get("year_epoch_diff") else "　—— 口径不同，非排盘错误")
+    return f"四柱口径差异 {len(c['diffs'])} 处：" + "；".join(parts) + tail
+
+
 def check_consistency(chart) -> dict:
     c = chart.consistency()
     return {"name": "B1 双引擎四柱一致性", "passed": True,      # 口径差异不算失败
             "n_checks": 4, "failures": [], "detail": c,
-            "warn": (f"四柱口径差异 {len(c['diffs'])} 处（iztro 月柱按农历月）"
-                     if c["diffs"] else "两引擎四柱一致")}
+            "warn": (_epoch_warn(c) if c["diffs"] else "两引擎四柱一致")}
 
 
 # ══════════════════════════════════════════════════════════════════

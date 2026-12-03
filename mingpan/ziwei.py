@@ -90,6 +90,30 @@ class Ziwei:
         for p in self.palace_list:
             names = C.PALACE_SANFANG.get(p["name"], [p["name"]])
             self.sanfang[p["name"]] = [self.by_name[n]["zhi"] for n in names if n in self.by_name]
+        # 宫位几何（2026-10-20 补）：每一宫的 本宫/三方（三合两宫）/四正（对宫）/
+        #   夹（左右邻宫）——纯位置关系，不含吉凶。
+        self.palace_geom = {}
+        for p in self.palace_list:
+            i = C.zi(p["zhi"])
+            opp_zhi = C.ZHI[(i + 6) % 12]
+            opp_p = self.by_zhi[opp_zhi]
+            p["opp_zhi"] = opp_zhi
+            p["opp_name"] = opp_p["name"]
+            if p["empty_major"]:
+                p["borrow_from"] = opp_p["name"]
+                p["borrowed_majors"] = list(opp_p["majors"])
+            else:
+                p["borrow_from"] = None
+                p["borrowed_majors"] = []
+            fx = self.feixing.get(p["name"]) or {}
+            p["self_mutagen"] = [t for t in C.SIHUA_TAGS if (fx.get(t) or {}).get("zhi") == p["zhi"]]
+            p["fly_to_opp"] = [t for t in C.SIHUA_TAGS if (fx.get(t) or {}).get("zhi") == opp_zhi]
+            self.palace_geom[p["name"]] = {
+                "本宫": p["zhi"],
+                "三方": [C.ZHI[(i + 4) % 12], C.ZHI[(i + 8) % 12]],
+                "四正": opp_zhi,
+                "夹": [C.ZHI[(i + 1) % 12], C.ZHI[(i + 11) % 12]],
+            }
         # 大限表
         self.daxian = []
         for p in self.palace_list:
@@ -128,15 +152,27 @@ class Ziwei:
     # 四化
     # ──────────────────────────────────────────────────────────
     def sihua_landing(self, gan: str) -> dict:
-        """某天干四化 → 各化曜落在本命哪个宫"""
+        """某天干四化 → 各化曜落在本命哪个宫，并标注亮度与对冲/照会宫位。"""
         if not gan or gan not in C.SIHUA:
             return {}
         stars = C.SIHUA[gan]
         out = {}
         for tag, star in zip(C.SIHUA_TAGS, stars):
             p = self.star_palace.get(star)
-            out[tag] = {"star": star, "zhi": p["zhi"] if p else None,
-                        "gong": p["name"] if p else None}
+            bri, opp_zhi, chong_gong = None, None, None
+            if p:
+                st = next((s for s in p["stars_all"] if s["name"] == star), None)
+                bri = st.get("brightness") if st else None
+                opp_zhi = C.ZHI[(C.zi(p["zhi"]) + 6) % 12]
+                chong_gong = self.by_zhi[opp_zhi]["name"]
+            out[tag] = {
+                "star": star,
+                "zhi": p["zhi"] if p else None,
+                "gong": p["name"] if p else None,
+                "brightness": bri,
+                "opp_zhi": opp_zhi,
+                "chong_gong": chong_gong,
+            }
         return out
 
     # ──────────────────────────────────────────────────────────
@@ -200,6 +236,71 @@ class Ziwei:
                 return d
         return None
 
+    _TONGXIAN_ORDER = {
+        1: "命宫", 2: "财帛宫", 3: "疾厄宫",
+        4: "夫妻宫", 5: "福德宫", 6: "官禄宫",
+    }
+
+    def tongxian_of_age(self, age: int) -> dict | None:
+        """起限前童限（1–6 虚岁：一命二财三疾四夫五福六官）。"""
+        if not self.daxian or age < 1 or age >= self.daxian[0]["start_age"]:
+            return None
+        gong = self._TONGXIAN_ORDER.get(age)
+        if not gong or gong not in self.by_name:
+            return None
+        p = self.by_name[gong]
+        return {
+            "age": age, "gong": gong, "zhi": p["zhi"],
+            "gan": p["gan"], "gz": p["gz"],
+            "sihua": self.sihua_landing(p["gan"]),
+        }
+
+    def taiji_of(self, base_palace: str, palaces_3layer: dict | None = None) -> dict:
+        """通用换太极（立极转换）：以任意本命宫位为太极命宫，逆排十二宫并提取六要位。"""
+        if base_palace not in self.by_name:
+            raise ValueError(f"未知本命宫位：{base_palace}")
+        i0 = C.zi(self.by_name[base_palace]["zhi"])
+        palaces = []
+        by_taiji = {}
+        for k, nm in enumerate(C.PALACE_ORDER):
+            zz = C.ZHI[(i0 - k) % 12]
+            p = self.by_zhi[zz]
+            ent = {
+                "taiji_gong": nm, "natal_gong": p["name"],
+                "zhi": zz, "gan": p["gan"], "gz": p["gz"],
+                "majors": p["majors"], "borrowed_majors": p["borrowed_majors"],
+                "borrow_from": p["borrow_from"], "minors": p["minors"],
+                "self_mutagen": p["self_mutagen"], "fly_to_opp": p["fly_to_opp"],
+            }
+            if palaces_3layer and zz in palaces_3layer:
+                l3 = palaces_3layer[zz]
+                ent["daxian_gong"] = l3["daxian_gong"]
+                ent["liunian_gong"] = l3["liunian_gong"]
+                ent["sihua_in"] = l3["sihua_in"]
+                ent["sihua_opp"] = l3["sihua_opp"]
+                ent["liuyao_in"] = l3["liuyao_in"]
+            palaces.append(ent)
+            by_taiji[nm] = ent
+
+        key_names = ("命宫", "官禄宫", "财帛宫", "迁移宫", "夫妻宫", "父母宫")
+        key_palaces = {}
+        for kn in key_names:
+            ent = by_taiji[kn]
+            geom = self.palace_geom.get(ent["natal_gong"]) or {}
+            key_palaces[kn] = {
+                **ent,
+                "sanfang": geom.get("三方") or [],
+                "sizheng": geom.get("四正"),
+                "jia": geom.get("夹") or [],
+            }
+        return {
+            "base_palace": base_palace,
+            "base_zhi": self.by_name[base_palace]["zhi"],
+            "palaces": palaces,
+            "by_taiji": by_taiji,
+            "key_palaces": key_palaces,
+        }
+
     # ──────────────────────────────────────────────────────────
     def to_dict(self) -> dict:
         return {
@@ -220,5 +321,6 @@ class Ziwei:
             "daxian": self.daxian,
             "feixing": self.feixing,
             "sanfang": self.sanfang,
+            "palace_geom": self.palace_geom,
             "oracle": C.ORACLE_META,
         }

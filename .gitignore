@@ -8,13 +8,24 @@ __pycache__/
 package-lock.json
 oracle_err.txt
 
-# legacy/ 只留说明，不留死代码
+# legacy/ 只留说明与纯文本设计稿，不留死代码
 legacy/*
 !legacy/README.md
+!legacy/docs/
+legacy/docs/*.py
+legacy/docs/*.js
 
 # ★ 外部真值回归基线：含**真实生辰**，属私有数据，绝不入库。
 #   第三方排盘软件的导出，放本地自用；索引见 mingpan/verify.load_baseline_index
 references/baselines/
+
+# ★ 准头台账：断语对账记录，含**真实生辰与应验事实**，规格同 baselines——
+#   数据文件绝不入库；本 README（用途与格式说明）保留可入库。
+references/outcomes/*.json
+
+# ★ 大赛真题：真实个人的生辰＋人生事件，规格同 baselines/outcomes——
+#   整年目录绝不入库；本 README 保留可入库，做法与 outcomes 一致。
+references/exams/*/
 
 # 编辑器 / 系统
 .DS_Store

@@ -84,17 +84,25 @@ def analyze_branches(branches, *, label_map=None) -> dict:
             if key.index(m) == 1 and len(got) == 2:      # 缺中神
                 res["拱合"].append({"zhi": sorted(got), "ju": f"拱{wx}", "who": who(got)})
 
-    # 两两关系（去重）
+    # 两两关系（按【柱位对】去重，不按地支对去重）
+    #   ★ 按地支对去重会把「大运/流年与某一柱同支」的重复关系吞掉：
+    #     如原局日支亥、时支巳本有巳亥冲，大运再见巳时，应是「二巳冲一亥」，
+    #     地支对去重只剩一条 who=['日·亥','时·巳']，大运那一冲凭空消失。
     seen = set()
     for (z1, l1), (z2, l2) in combinations(items, 2):
+        poskey = tuple(sorted([(l1, z1), (l2, z2)]))
         if z1 == z2:
-            if z1 in C.ZIXING and ("自刑", z1, z1) not in seen:
-                seen.add(("自刑", z1, z1))
+            # 同支 → 伏吟（大运/流年与原局同支即「伏吟本命」，旧事重提、原地打转）
+            if ("伏吟",) + poskey not in seen:
+                seen.add(("伏吟",) + poskey)
+                res["伏吟"].append({"zhi": [z1, z2], "rel": "伏吟",
+                                    "who": [f"{l1}·{z1}", f"{l2}·{z2}"]})
+            if z1 in C.ZIXING and ("自刑",) + poskey not in seen:
+                seen.add(("自刑",) + poskey)
                 res["相刑"].append({"zhi": [z1, z2], "rel": "自刑", "who": [f"{l1}·{z1}", f"{l2}·{z2}"]})
             continue
-        key = tuple(sorted([z1, z2]))
         for rel in pair_relation(z1, z2):
-            tag = (rel, key[0], key[1])
+            tag = (rel,) + poskey
             if tag in seen:
                 continue
             seen.add(tag)
@@ -108,33 +116,73 @@ def analyze_branches(branches, *, label_map=None) -> dict:
 
 def analyze_stems(stems, *, label_map=None) -> dict:
     items = list(zip(stems, label_map or stems))
-    res = {"五合": [], "相冲": []}
+    res = {"五合": [], "相冲": [], "相克": []}
     seen = set()
     for (g1, l1), (g2, l2) in combinations(items, 2):
         for rel in pair_gan_relation(g1, g2):
             if rel == "同干":
                 continue
-            key = (rel, tuple(sorted([g1, g2])))
+            key = (rel,) + tuple(sorted([(l1, g1), (l2, g2)]))   # 同地支：按柱位对去重
             if key in seen:
                 continue
             seen.add(key)
             bucket = "五合" if rel == "天干五合" else "相冲"
-            res[bucket].append({"gan": [g1, g2], "who": [f"{l1}·{g1}", f"{l2}·{g2}"]})
+            res[bucket].append({"gan": [g1, g2], "rel": rel,
+                                "who": [f"{l1}·{g1}", f"{l2}·{g2}"]})
+        # 相克（2026-10-20 补）：纯五行几何，不判轻重
+        w1, w2 = C.WX_GAN.get(g1), C.WX_GAN.get(g2)
+        if w1 and w2 and C.KE.get(w1) == w2:
+            key = ("克",) + tuple(sorted([(l1, g1), (l2, g2)]))
+            if key not in seen:
+                seen.add(key)
+                res["相克"].append({"gan": [g1, g2], "rel": f"{w1}克{w2}",
+                                    "who": [f"{l1}·{g1}", f"{l2}·{g2}"]})
     return res
 
 
 # ══════════════════════════════════════════════════════════════════
-# 三、神煞（按基准支起）
+# 三、神煞（按基准支/干起）
 # ══════════════════════════════════════════════════════════════════
+# 起法说明（2026-10-20 全谱化）：
+#   · 以 base_zhi 起（三合局系）：驿马、桃花、华盖、将星、劫煞、亡神、灾煞、
+#     红鸾、天喜、孤辰、寡宿——起法均无争议；
+#   · 以 gan 起（日干系）：天乙贵人、禄神、羊刃、文昌贵人；
+#   · 月支起（天德/月德）与日柱起（阴差阳错/十灵日/魁罡）另见专用函数，
+#     因为它们的基准不是「支+干」两个参数。
 def shensha_of(base_zhi: str, gan: str = None) -> dict:
-    """以 base_zhi（通常年支或日支）为基准起神煞，返回 {神煞名: 所在支}"""
+    """以 base_zhi（年支或日支）为基准起神煞，返回 {神煞名: 所在支}"""
     out = {
         "驿马": C.YIMA[base_zhi], "桃花": C.TAOHUA[base_zhi],
         "华盖": C.HUAGAI[base_zhi], "将星": C.JIANGXING[base_zhi],
         "劫煞": C.JIECHA[base_zhi], "亡神": C.WANGSHEN[base_zhi],
+        "灾煞": C.ZAISHA[base_zhi], "红鸾": C.HONGLUAN[base_zhi],
+        "天喜": C.TIANXI[base_zhi], "孤辰": C.GUCHEN[base_zhi],
+        "寡宿": C.GUASU[base_zhi],
     }
-    if gan and gan in C.TIANYI:
-        out["天乙贵人"] = list(C.TIANYI[gan])
+    if gan:
+        if gan in C.TIANYI:
+            out["天乙贵人"] = list(C.TIANYI[gan])
+        if gan in C.LUSHEN:
+            out["禄神"] = C.LUSHEN[gan]
+            out["羊刃"] = C.YANGREN[gan]
+            out["文昌"] = C.WENCHANG[gan]
+    return out
+
+
+def shensha_month(month_zhi: str) -> dict:
+    """以月支起的天德贵人／月德贵人（落点在天干）。"""
+    return {"天德贵人": C.TIANDE[month_zhi], "月德贵人": C.YUEDE[month_zhi]}
+
+
+def day_pillar_sha(day_gz: str) -> list:
+    """日柱专名神煞：阴差阳错／十灵日／魁罡（命中即列名）。"""
+    out = []
+    if day_gz in C.YINCHA_YANGCHA:
+        out.append("阴差阳错")
+    if day_gz in C.SHILING:
+        out.append("十灵日")
+    if day_gz in C.KUIGANG:
+        out.append("魁罡")
     return out
 
 

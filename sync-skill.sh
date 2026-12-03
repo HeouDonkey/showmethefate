@@ -14,6 +14,13 @@ EX=(
   --exclude '.tmp/'
   --exclude 'out/'
   --exclude 'legacy/'
+  # ★ 私有回归基线含真实个人生辰——.gitignore 已排除，
+  #   但 rsync 不读 .gitignore，必须在此显式排除，否则每次 sync 都会把生辰拷进分发快照。
+  --exclude 'references/baselines/'
+  # ★ 准头台账（真实生辰与应验事实）——同 baselines 规格，绝不进分发快照
+  --exclude 'references/outcomes/'
+  # ★ 大赛真题（真实生辰＋人生事件）——同 outcomes 规格，绝不进分发快照
+  --exclude 'references/exams/'
   --exclude '__pycache__/'
   --exclude '*.pyc'
   --exclude '.git/'
@@ -28,12 +35,24 @@ mkdir -p "$DST"
 if command -v rsync >/dev/null 2>&1; then
   rsync -a --inplace --delete "${EX[@]}" "$SRC/" "$DST/" \
     || rsync -a --inplace "${EX[@]}" "$SRC/" "$DST/"
+  # --exclude 不会删除目标侧「上次已拷进去」的旧项（rsync 不删被 exclude 的路径），
+  # 故显式清理历史泄漏的私有基线。
+  rm -rf "$DST/references/baselines"
+  rm -rf "$DST/references/outcomes"
+  rm -rf "$DST/references/exams"
 else
   # 降级：tar 管道（不删除目标侧多余文件）
   tar -C "$SRC" \
     --exclude='./.venv' --exclude='./node_modules' --exclude='./.tmp' \
-    --exclude='./out' --exclude='__pycache__' --exclude='*.pyc' \
+    --exclude='./out' --exclude='./legacy' \
+    --exclude='./references/baselines' \
+    --exclude='./references/outcomes' \
+    --exclude='./references/exams' \
+    --exclude='__pycache__' --exclude='*.pyc' \
     -cf - . | tar -C "$DST" -xf -
+  rm -rf "$DST/references/baselines"
+  rm -rf "$DST/references/outcomes"
+  rm -rf "$DST/references/exams"
 fi
 
 echo "✅ 已同步到 $DST"
